@@ -8,6 +8,7 @@ import { DataProvider } from './lib/useQuery';
 import './base.css';
 import './app.css';
 import './glass.css';
+import './habits.css';
 
 registerSW({ immediate: true });
 

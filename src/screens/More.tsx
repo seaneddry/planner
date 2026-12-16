@@ -34,7 +34,9 @@ export function More() {
           <div className="group">
             <div className="group-header">Plan</div>
             <div className="group-body">
-              <Row to="/calendar" icon="calendar" label="Calendar" />
+              <Row to="/upcoming" icon="list" label="Upcoming" />
+              <Row to="/projects" icon="folder" label="Projects" />
+              <Row to="/habits" icon="grid" label="Habits" />
               <Row to="/waiting" icon="hourglass" label="Waiting on" count={waiting} />
               <Row to="/brief" icon="sparkle" label="Morning brief" />
               <Row to="/search" icon="search" label="Search" />

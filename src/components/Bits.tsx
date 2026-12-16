@@ -11,8 +11,8 @@ export function SpaceSwitch() {
   const { space, setSpace } = useRefs();
   const opts: { v: SpaceFilter; label: string }[] = [
     { v: 'all', label: 'All' },
-    { v: 'work', label: 'Work' },
     { v: 'personal', label: 'Personal' },
+    { v: 'work', label: 'Work' },
   ];
   return (
     <div className="segmented space-switch" role="radiogroup" aria-label="Show">
@@ -112,5 +112,46 @@ export function BackLink({ to, label }: { to: string; label: string }) {
       <Icon name="chevron-left" size={22} />
       {label}
     </Link>
+  );
+}
+
+/** A card showing its first few rows, with "Show all" in the title row to expand it in place. */
+export function CappedSection<T>({
+  title,
+  rows,
+  cap,
+  render,
+  extra,
+  empty,
+  footer,
+}: {
+  title: ReactNode;
+  rows: T[];
+  cap: number;
+  render: (row: T) => ReactNode;
+  extra?: ReactNode;
+  empty?: ReactNode;
+  footer?: ReactNode;
+}) {
+  const [all, setAll] = useState(false);
+  const shown = all ? rows : rows.slice(0, cap);
+  return (
+    <Section
+      title={title}
+      footer={footer}
+      action={
+        <span className="section-actions">
+          {extra}
+          {rows.length > cap ? (
+            <button className="show-all" onClick={() => setAll((a) => !a)} aria-expanded={all}>
+              {all ? 'Show less' : `Show all ${rows.length}`}
+            </button>
+          ) : null}
+        </span>
+      }
+    >
+      {shown.map(render)}
+      {rows.length === 0 && empty ? empty : null}
+    </Section>
   );
 }
