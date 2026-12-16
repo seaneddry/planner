@@ -57,16 +57,17 @@ function newItemPath(pathname: string): string {
   return '/item/new';
 }
 
-/** Floating glass capsule with the four main screens, plus a round glass + button (as in Garage). */
+/** Floating glass capsule with the main screens (Habits only in Personal), plus a round glass + button (as in Garage). */
 export function TabBar() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const items = useOpenItems();
   const { due } = countBadges(items.data);
+  const { space } = useRefs();
   const tab = ({ isActive }: { isActive: boolean }) => `tab ${isActive ? 'active' : ''}`;
   return (
     <nav className="tabbar" aria-label="Main">
-      <div className="tab-capsule">
+      <div className="tab-capsule" style={{ gridTemplateColumns: `repeat(${space === 'personal' ? 4 : 3}, minmax(0, 1fr))` }}>
         <NavLink to="/" end className={tab} aria-label={due ? `Today, ${due} due` : 'Today'}>
           <span className="tab-icon">
             <Icon name="circle-check" />
@@ -74,16 +75,18 @@ export function TabBar() {
           </span>
           <span>Today</span>
         </NavLink>
-        <NavLink to="/upcoming" className={tab}>
-          <Icon name="list" />
-          <span>Upcoming</span>
+        <NavLink to="/calendar" className={tab}>
+          <Icon name="calendar" />
+          <span>Calendar</span>
         </NavLink>
-        <NavLink to="/projects" className={tab}>
-          <Icon name="folder" />
-          <span>Projects</span>
-        </NavLink>
+        {space === 'personal' ? (
+          <NavLink to="/habits" className={tab}>
+            <Icon name="grid" />
+            <span>Habits</span>
+          </NavLink>
+        ) : null}
         <NavLink to="/more" className={tab}>
-          <Icon name="grid" />
+          <Icon name="more" strokeWidth={3} />
           <span>More</span>
         </NavLink>
       </div>
@@ -105,6 +108,8 @@ export function Sidebar() {
   const projectTotal = active.reduce((n, p) => n + (openByProject.get(p.id) ?? 0), 0);
   const [projectsCollapsed, toggleProjects] = useCollapsed('projects');
   const [personalCollapsed, togglePersonal] = useCollapsed('personal');
+  const [workCollapsed, toggleWork] = useCollapsed('work');
+  const { space } = useRefs();
 
   return (
     <nav className="sidebar" aria-label="Main">
@@ -127,27 +132,47 @@ export function Sidebar() {
           <Icon name="calendar" size={18} />
           <span className="side-label">Calendar</span>
         </NavLink>
-        <NavLink to="/waiting" className={cls}>
-          <Icon name="hourglass" size={18} />
-          <span className="side-label">Waiting on</span>
-          {waiting ? <span className="side-count">{waiting}</span> : null}
-        </NavLink>
-        <NavLink to="/review" className={cls}>
-          <Icon name="review" size={18} />
-          <span className="side-label">Weekly review</span>
-        </NavLink>
-        <NavLink to="/notes" className={cls}>
-          <Icon name="note" size={18} />
-          <span className="side-label">Meeting notes</span>
-        </NavLink>
-        <NavLink to="/team" className={cls}>
-          <Icon name="users" size={18} />
-          <span className="side-label">Team &amp; leave</span>
-        </NavLink>
+        {space === 'personal' ? (
+          <NavLink to="/habits" className={cls}>
+            <Icon name="grid" size={18} />
+            <span className="side-label">Habits</span>
+          </NavLink>
+        ) : null}
         <NavLink to="/search" className={cls}>
           <Icon name="search" size={18} />
           <span className="side-label">Search</span>
         </NavLink>
+      </div>
+
+      <div className="side-group">
+        <button className="side-heading-row side-heading-button" onClick={toggleWork} aria-expanded={!workCollapsed}>
+          <span className="side-heading">Work</span>
+          {workCollapsed && waiting ? <span className="side-count">{waiting}</span> : null}
+          <span className="side-toggle">
+            <Chevron collapsed={workCollapsed} />
+          </span>
+        </button>
+        {workCollapsed ? null : (
+          <>
+            <NavLink to="/waiting" className={cls}>
+              <Icon name="hourglass" size={18} />
+              <span className="side-label">Waiting on</span>
+              {waiting ? <span className="side-count">{waiting}</span> : null}
+            </NavLink>
+            <NavLink to="/review" className={cls}>
+              <Icon name="review" size={18} />
+              <span className="side-label">Weekly review</span>
+            </NavLink>
+            <NavLink to="/notes" className={cls}>
+              <Icon name="note" size={18} />
+              <span className="side-label">Meeting notes</span>
+            </NavLink>
+            <NavLink to="/team" className={cls}>
+              <Icon name="users" size={18} />
+              <span className="side-label">Team &amp; leave</span>
+            </NavLink>
+          </>
+        )}
       </div>
 
       <div className="side-group">

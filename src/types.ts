@@ -257,3 +257,31 @@ export interface TaskLink {
   task_count: number;
   created_at: string;
 }
+
+export type HabitKind = 'check' | 'options';
+
+export interface HabitOption {
+  id: string;
+  habit_id: string;
+  label: string;
+  color: string;
+  sort: number;
+}
+
+export interface Habit {
+  id: string;
+  name: string;
+  kind: HabitKind;
+  color: string;
+  sort: number;
+  archived_at: string | null;
+  created_at: string;
+  options: HabitOption[];
+}
+
+export interface HabitLog {
+  id: string;
+  habit_id: string;
+  day: string;
+  option_id: string | null;
+}

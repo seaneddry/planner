@@ -13,7 +13,8 @@ sidebar layout on a laptop. Installable as an app (PWA) and usable offline.
 
 | Area | Screens |
 |---|---|
-| Daily | Today (overdue, due today, waiting on, payments, morning brief, this week), Upcoming (next 30 days with a two-week strip), Calendar (month), Search |
+| Daily | Today (All / Personal / Work: schedule, to-do, reminders, who's on leave, done this week and, in Personal, habits; long cards show 3–5 rows with Show all), Upcoming (next 30 days with a two-week strip), Calendar (month), Search |
+| Habits | Personal habits shown as coloured boxes by week, month or year. Each habit is done / not done (one colour) or has its own options, each with a colour (e.g. Mood: Happy, Sad, Stressed). Add, edit, reorder, archive and delete habits and options |
 | Work | Projects (cards with health, milestones, tasks, notes, links), Waiting on, Meeting notes that turn into action items, Team & leave (availability grid), Weekly review (with a copyable status update) |
 | Personal | Errands and Shopping list (grouped by place), Renewals & expiries, Car & home maintenance, Birthdays & occasions, Appointments, Packing lists with templates, upcoming payments from the expense tracker |
 | Everywhere | Google Calendar events (work and personal, read-only), quick capture with shortcuts, push reminders, snooze, repeats, subtasks, priority, effort, links, calendar feed (ICS), AI morning brief, offline mode |

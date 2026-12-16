@@ -6,6 +6,8 @@ import type {
   Brief,
   CalEvent,
   CalendarFeed,
+  Habit,
+  HabitLog,
   Holiday,
   Item,
   ItemInput,
@@ -488,3 +490,76 @@ export async function deleteTaskLink(id: string): Promise<void> {
 
 export const ICS_BASE = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/planner-ics`;
 export const EXPENSE_APP_URL = 'https://seaneddry.github.io/expense-tracker/';
+
+// ----------------------------------------------------------------------- habits
+
+export async function listHabits(): Promise<Habit[]> {
+  const rows = check(
+    await supabase
+      .from('planner_habits')
+      .select('id,name,kind,color,sort,archived_at,created_at, options:planner_habit_options(id,habit_id,label,color,sort)')
+      .order('sort')
+      .order('created_at'),
+  ) as Habit[];
+  for (const h of rows) h.options = [...(h.options ?? [])].sort((a, b) => a.sort - b.sort);
+  return rows;
+}
+
+export async function listHabitLogs(from: string, to: string): Promise<HabitLog[]> {
+  return check(
+    await supabase.from('planner_habit_logs').select('id,habit_id,day,option_id').gte('day', from).lte('day', to).limit(20000),
+  ) as HabitLog[];
+}
+
+/** Saves a habit and its options. Options missing from the list are deleted (their days are cleared). */
+export async function saveHabit(
+  h: { id?: string; name: string; kind: Habit['kind']; color: string; sort: number },
+  options: { id?: string; label: string; color: string }[],
+  removedOptionIds: string[],
+): Promise<string> {
+  const id = h.id ?? newId();
+  const row = { name: h.name.trim(), kind: h.kind, color: h.color, sort: h.sort };
+  if (h.id) check(await supabase.from('planner_habits').update(row).eq('id', id));
+  else check(await supabase.from('planner_habits').insert({ ...row, id }));
+  if (removedOptionIds.length) check(await supabase.from('planner_habit_options').delete().in('id', removedOptionIds));
+  if (h.kind === 'options') {
+    const rows = options.map((o, i) => ({ id: o.id ?? newId(), habit_id: id, label: o.label.trim(), color: o.color, sort: i }));
+    if (rows.length) check(await supabase.from('planner_habit_options').upsert(rows, { onConflict: 'id' }));
+  }
+  return id;
+}
+
+export async function setHabitSort(ids: string[]): Promise<void> {
+  await Promise.all(ids.map((id, i) => supabase.from('planner_habits').update({ sort: i }).eq('id', id).then(check)));
+}
+
+export async function archiveHabit(id: string, archived: boolean): Promise<void> {
+  check(await supabase.from('planner_habits').update({ archived_at: archived ? new Date().toISOString() : null }).eq('id', id));
+}
+
+export async function deleteHabit(id: string): Promise<void> {
+  check(await supabase.from('planner_habits').delete().eq('id', id));
+}
+
+/** How many days use an option (asked before deleting it). */
+export async function countOptionDays(optionId: string): Promise<number> {
+  const res = await supabase.from('planner_habit_logs').select('id', { count: 'exact', head: true }).eq('option_id', optionId);
+  if (res.error) throw new Error(res.error.message);
+  return res.count ?? 0;
+}
+
+/** Moves every day logged with one option to another option of the same habit. */
+export async function moveOptionDays(fromOptionId: string, toOptionId: string): Promise<void> {
+  check(await supabase.from('planner_habit_logs').update({ option_id: toOptionId }).eq('option_id', fromOptionId));
+}
+
+/** Logs a day: option id for "options" habits, null for a done "check" habit. Works offline. */
+export async function setHabitDay(existing: HabitLog | undefined, habitId: string, day: string, optionId: string | null): Promise<void> {
+  if (existing) await write({ type: 'update', table: 'planner_habit_logs', id: existing.id, patch: { option_id: optionId } });
+  else await write({ type: 'insert', table: 'planner_habit_logs', row: { id: newId(), habit_id: habitId, day, option_id: optionId } });
+}
+
+export async function clearHabitDay(existing: HabitLog): Promise<void> {
+  await write({ type: 'delete', table: 'planner_habit_logs', id: existing.id });
+}
+
