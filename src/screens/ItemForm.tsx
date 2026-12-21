@@ -4,6 +4,7 @@ import { Screen } from '../components/Screen';
 import { Icon } from '../components/Icon';
 import { ErrorNotice, Loading } from '../components/States';
 import { ConfirmSheet } from '../components/ConfirmSheet';
+import { ClashNote } from '../components/ClashNote';
 import { SnoozeSheet } from '../components/SnoozeSheet';
 import { useToast } from '../components/Toast';
 import {
@@ -404,6 +405,7 @@ export function ItemForm() {
           </div>
         </div>
 
+        <div className="due-wrap">
         <div className="group">
           <div className="group-body">
             <label className="row-input">
@@ -502,6 +504,10 @@ export function ItemForm() {
           ) : repeat && !dueOn ? (
             <div className="group-footer">A repeating item needs a due date.</div>
           ) : null}
+        </div>
+        {dueOn && !isDone ? (
+          <ClashNote day={dueOn} time={dueTime} space={space} person={people.find((p) => p.id === personId) ?? null} onPick={setDueOn} />
+        ) : null}
         </div>
 
         <div className="group">

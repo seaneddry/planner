@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useToast } from './Toast';
 import { updateItem } from '../api';
+import { clashLabel } from '../lib/clash';
+import { useDaysOff } from '../lib/useClash';
 import { errorMessage, useBump } from '../lib/useQuery';
 import { addDays, daysBetween, isoWeekday, relativeDay, shortDate, todayKL } from '../lib/dates';
 import type { Item } from '../types';
@@ -26,6 +28,7 @@ export function SnoozeSheet({ item, onClose }: { item: Item; onClose: () => void
   const [date, setDate] = useState(addDays(todayKL(), 1));
   const today = todayKL();
 
+  const off = useDaysOff(today, today);
   const options = [
     { label: 'Tomorrow', date: addDays(today, 1) },
     { label: 'In 2 days', date: addDays(today, 2) },
@@ -33,6 +36,9 @@ export function SnoozeSheet({ item, onClose }: { item: Item; onClose: () => void
     { label: 'Next week', date: nextWeekday(today, 1) },
     { label: 'In 2 weeks', date: addDays(today, 14) },
   ];
+
+  const clashText = (day: string) =>
+    off.ready ? clashLabel({ day, time: item.due_time?.slice(0, 5), space: item.space, person: item.person, leave: off.leave, holidays: off.holidays }) : null;
 
   async function apply(d: string) {
     try {
@@ -62,7 +68,10 @@ export function SnoozeSheet({ item, onClose }: { item: Item; onClose: () => void
               {options.map((o) => (
                 <button key={o.label} className="action action-split" onClick={() => void apply(o.date)}>
                   <span>{o.label}</span>
-                  <span className="muted">{shortDate(o.date)}</span>
+                  <span className="muted snooze-date">
+                    {shortDate(o.date)}
+                    {clashText(o.date) ? <small>{clashText(o.date)}</small> : null}
+                  </span>
                 </button>
               ))}
               <button className="action" onClick={() => setPicking(true)}>
