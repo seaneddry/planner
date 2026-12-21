@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { useToast } from './Toast';
 import { Icon } from './Icon';
 import { clearHabitDay, setHabitDay } from '../api';
@@ -64,6 +65,27 @@ export function HabitDayPicker({ habit, day, log, onDone }: { habit: Habit; day:
       ) : null}
     </div>
   );
+}
+
+/** Done / not done habits flip straight away when a box is tapped; only option habits ask which option. */
+export function useToggleCheck() {
+  const bump = useBump();
+  const toast = useToast();
+  const busy = useRef(new Set<string>());
+  return async (habit: Habit, day: string, log: HabitLog | undefined) => {
+    const key = `${habit.id}:${day}`;
+    if (busy.current.has(key)) return; // ignore a quick double tap while the first one saves
+    busy.current.add(key);
+    try {
+      if (log) await clearHabitDay(log);
+      else await setHabitDay(undefined, habit.id, day, null);
+      bump();
+    } catch (e) {
+      toast(errorMessage(e));
+    } finally {
+      busy.current.delete(key);
+    }
+  };
 }
 
 export function dayTitle(day: string, today: string): string {

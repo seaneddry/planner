@@ -4,7 +4,7 @@ import { Screen } from '../components/Screen';
 import { Icon } from '../components/Icon';
 import { OfflineBanner, Section } from '../components/Bits';
 import { ErrorNotice } from '../components/States';
-import { HabitDayPicker, HabitDaySheet, dayTitle } from '../components/HabitDay';
+import { HabitDayPicker, HabitDaySheet, dayTitle, useToggleCheck } from '../components/HabitDay';
 import { useWide } from '../lib/refs';
 import {
   activeHabits,
@@ -131,7 +131,13 @@ export function Habits() {
     }
   }
 
-  const onPick = (h: Habit, day: string) => setPick({ habitId: h.id, day });
+  const toggleCheck = useToggleCheck();
+  const onPick = (h: Habit, day: string) => {
+    if (h.kind === 'check') {
+      setPick(null);
+      void toggleCheck(h, day, idx.get(h.id)?.get(day));
+    } else setPick({ habitId: h.id, day });
+  };
   const picked = pick ? list.find((h) => h.id === pick.habitId) : undefined;
   const pickedLog = picked && pick ? idx.get(picked.id)?.get(pick.day) : undefined;
   const isSel = (h: Habit, d: string) => !!pick && pick.habitId === h.id && pick.day === d;
@@ -310,7 +316,7 @@ export function Habits() {
           const k = l.option_id ?? 'done';
           counts.set(k, (counts.get(k) ?? 0) + 1);
         }
-        const parts = h.kind === 'check' ? [{ c: h.color, n, label: `${n} of ${sumDays} days` }] : h.options.map((o) => ({ c: o.color, n: counts.get(o.id) ?? 0, label: `${counts.get(o.id) ?? 0} ${o.label.toLowerCase()}` }));
+        const parts = h.kind === 'check' ? [{ c: h.color, n, label: `${n} of ${sumDays} ${sumDays === 1 ? 'day' : 'days'}` }] : h.options.map((o) => ({ c: o.color, n: counts.get(o.id) ?? 0, label: `${counts.get(o.id) ?? 0} ${o.label.toLowerCase()}` }));
         const streak = currentStreak(dmap, today);
         return (
           <div key={h.id} className="habit-sum">
@@ -372,7 +378,7 @@ export function Habits() {
         {wide ? (
           <div className="two-col">
             <div className="col-main">
-              {!empty ? <div className="habit-hint muted">{view === 'year' ? 'Switch to Week or Month to log a day' : 'Click a box to log or change it'}</div> : null}
+              {!empty ? <div className="habit-hint muted">{view === 'year' ? 'Switch to Week or Month to log a day' : 'Click a box to tick it off, or pick an option'}</div> : null}
               {main}
             </div>
             <aside className="col-side">
