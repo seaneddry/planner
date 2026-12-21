@@ -285,3 +285,16 @@ export interface HabitLog {
   day: string;
   option_id: string | null;
 }
+
+/** What is kept for one day in the year grid: a short note and an AI summary. */
+export interface DayPage {
+  day: string;
+  note: string | null;
+  summary: string | null;
+}
+
+export interface DayPhoto {
+  id: string;
+  day: string;
+  path: string;
+}

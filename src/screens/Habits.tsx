@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Screen } from '../components/Screen';
 import { Icon } from '../components/Icon';
 import { OfflineBanner, Section } from '../components/Bits';
 import { ErrorNotice } from '../components/States';
+import { DayPanel, DaySheet, useDayPhotos } from '../components/DayPage';
 import { HabitDayPicker, HabitDaySheet, dayTitle, useToggleCheck } from '../components/HabitDay';
 import { useWide } from '../lib/refs';
 import {
@@ -76,7 +77,7 @@ function Cell({ habit, day, today, idx, selected, onPick, className }: CellProps
   return <button className={cls} style={style} onClick={() => onPick(habit, day)} aria-label={`${habit.name}, ${dayTitle(day, today)}: ${what}`} />;
 }
 
-function Legend({ habits }: { habits: Habit[] }) {
+function Legend({ habits, photos }: { habits: Habit[]; photos?: boolean }) {
   return (
     <div className="habit-legend">
       {habits.map((h) => (
@@ -93,6 +94,12 @@ function Legend({ habits }: { habits: Habit[] }) {
         <span className="habit-swatch habit-swatch-sm" style={{ background: 'var(--habit-empty)' }} />
         Not logged
       </span>
+      {photos ? (
+        <span className="habit-legend-item">
+          <span className="habit-swatch habit-swatch-sm year-dot-key" />
+          Has photos
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -111,6 +118,7 @@ export function Habits() {
   const [anchor, setAnchor] = useState(today);
   const [pick, setPick] = useState<{ habitId: string; day: string } | null>(null);
   const [yearHabit, setYearHabit] = useState<string | null>(null);
+  const [openDay, setOpenDay] = useState<string | null>(null);
 
   const r = range(view, anchor);
   // Load the visible range plus the last 400 days, so streaks are right whatever is on screen.
@@ -124,6 +132,8 @@ export function Habits() {
   function setView(v: View) {
     setViewState(v);
     setAnchor(today);
+    setPick(null);
+    setOpenDay(null);
     try {
       localStorage.setItem(VIEW_KEY, v);
     } catch {
@@ -142,17 +152,21 @@ export function Habits() {
   const pickedLog = picked && pick ? idx.get(picked.id)?.get(pick.day) : undefined;
   const isSel = (h: Habit, d: string) => !!pick && pick.habitId === h.id && pick.day === d;
 
+  const moveTo = (d: string) => {
+    setAnchor(d);
+    setOpenDay(null);
+  };
   const nav = (
     <div className="habit-period">
-      <button className="icon-circle" onClick={() => setAnchor(step(view, anchor, -1))} aria-label="Previous">
+      <button className="icon-circle" onClick={() => moveTo(step(view, anchor, -1))} aria-label="Previous">
         <Icon name="chevron-left" size={18} />
       </button>
       <span className="habit-period-label">{r.label}</span>
-      <button className="icon-circle" onClick={() => setAnchor(step(view, anchor, 1))} aria-label="Next">
+      <button className="icon-circle" onClick={() => moveTo(step(view, anchor, 1))} aria-label="Next">
         <Icon name="chevron-right" size={18} />
       </button>
       {today < r.from || today > r.to ? (
-        <button className="section-link" onClick={() => setAnchor(today)}>
+        <button className="section-link" onClick={() => moveTo(today)}>
           Today
         </button>
       ) : null}
@@ -232,73 +246,104 @@ export function Habits() {
 
   // ------------------------------------------------------------------ year
   const year = r.from.slice(0, 4);
-  const yearOf = (h: Habit) => (
-    <div className="habit-year">
-      {MONTHS.map((m, mi) => {
-        const ms = `${year}-${String(mi + 1).padStart(2, '0')}-01`;
-        const md = days(ms, monthEnd(ms));
-        return (
-          <div key={m} className="habit-year-row">
-            <span className="habit-year-month">{m}</span>
-            <div className="habit-year-days">
-              {md.map((d) => (
-                <Cell key={d} habit={h} day={d} today={today} idx={idx} className="habit-cell-xs" />
-              ))}
-            </div>
-          </div>
-        );
-      })}
-    </div>
-  );
-  const yearTo = r.to < today ? r.to : today;
-  const yearDays = Math.max(1, daysBetween(r.from, yearTo) + 1);
-  const yearPct = (h: Habit) => `${Math.round((countLogged(idx.get(h.id), r.from, yearTo) / yearDays) * 100)}% of days`;
   const yh = list.find((h) => h.id === yearHabit) ?? list[0];
-  const yearView = wide ? (
-    <>
-      <div className="card habit-card habit-card-slim">{nav}</div>
-      <div className="habit-year-cards">
-        {list.map((h) => (
-          <div key={h.id} className="card habit-mini">
-            <div className="habit-mini-head">
-              <b>{h.name}</b>
-              <span className="muted">{yearPct(h)}</span>
-            </div>
-            {yearOf(h)}
-          </div>
-        ))}
-      </div>
-    </>
-  ) : yh ? (
-    <>
+  const yearTo = r.to < today ? r.to : today;
+  const photoDays = new Set((useDayPhotos(`${year}-01-01`, `${year}-12-31`, view === 'year').data ?? []).map((p) => p.day));
+  // On a laptop a day is always open beside the grid: the one picked, or the latest day of the year shown.
+  const shownDay = openDay ?? (wide && view === 'year' && r.from <= today ? yearTo : null);
+  const goDay = (d: string) => {
+    if (d > today) return;
+    setOpenDay(d);
+    if (d.slice(0, 4) !== year) setAnchor(d);
+  };
+  const yearCell = (month: number, date: number) => {
+    const d = `${year}-${String(month).padStart(2, '0')}-${String(date).padStart(2, '0')}`;
+    if (date > 28 && d > monthEnd(`${d.slice(0, 7)}-01`)) return <span key={d} />;
+    const log = yh ? idx.get(yh.id)?.get(d) : undefined;
+    const color = yh ? cellColor(yh, log, d, today) : d > today ? 'var(--habit-future)' : 'var(--habit-empty)';
+    const cls = `habit-cell year-box ${d === today ? 'is-today' : ''} ${d === shownDay ? 'is-selected' : ''} ${log ? 'is-logged' : ''}`;
+    if (d > today) return <span key={d} className={cls} style={{ background: color }} aria-hidden="true" />;
+    const what = !yh || !log ? 'not logged' : yh.kind === 'check' ? 'done' : (yh.options.find((o) => o.id === log.option_id)?.label ?? 'logged');
+    const pic = photoDays.has(d);
+    return (
+      <button
+        key={d}
+        className={cls}
+        style={{ background: color }}
+        onClick={() => setOpenDay(d)}
+        aria-label={`${dayTitle(d, today)}${yh ? `, ${yh.name}: ${what}` : ''}${pic ? ', has photos' : ''}`}
+      >
+        {pic ? <span className="year-dot" aria-hidden="true" /> : null}
+      </button>
+    );
+  };
+  const dates = Array.from({ length: 31 }, (_, i) => i + 1);
+  const yearChips =
+    list.length > 1 ? (
       <div className="habit-chips" role="radiogroup" aria-label="Habit">
         {list.map((h) => (
-          <button key={h.id} role="radio" aria-checked={h.id === yh.id} className={`chip chip-small ${h.id === yh.id ? 'chip-on' : ''}`} onClick={() => setYearHabit(h.id)}>
+          <button key={h.id} role="radio" aria-checked={h.id === yh?.id} className={`chip chip-small ${h.id === yh?.id ? 'chip-on' : ''}`} onClick={() => setYearHabit(h.id)}>
             {h.name}
           </button>
         ))}
       </div>
+    ) : null;
+  const yearView = (
+    <>
+      {yearChips}
       <div className="card habit-card">
         {nav}
-        <div className="muted habit-year-pct">{yearPct(yh)}</div>
-        {yearOf(yh)}
+        <div className="muted habit-year-pct">{wide ? 'Click a day to open it' : 'Tap a day to open it'}</div>
+        {wide ? (
+          <div className="year-grid year-grid-wide">
+            <span />
+            {dates.map((n) => (
+              <span key={n} className="habit-head">
+                {n}
+              </span>
+            ))}
+            {MONTHS.map((m, mi) => (
+              <Fragment key={m}>
+                <span className="habit-year-month">{m}</span>
+                {dates.map((n) => yearCell(mi + 1, n))}
+              </Fragment>
+            ))}
+          </div>
+        ) : (
+          <div className="year-grid year-grid-tall">
+            <span />
+            {MONTHS.map((m) => (
+              <span key={m} className="habit-head" aria-label={m}>
+                {m[0]}
+              </span>
+            ))}
+            {dates.map((n) => (
+              <Fragment key={n}>
+                <span className="habit-head year-date">{n}</span>
+                {MONTHS.map((_, mi) => yearCell(mi + 1, n))}
+              </Fragment>
+            ))}
+          </div>
+        )}
       </div>
-      <div className="habit-stats">
-        <div className="card habit-stat">
-          <b>{currentStreak(idx.get(yh.id), today)}</b>
-          <span>Current streak</span>
+      {yh ? (
+        <div className="habit-stats">
+          <div className="card habit-stat">
+            <b>{currentStreak(idx.get(yh.id), today)}</b>
+            <span>Current streak</span>
+          </div>
+          <div className="card habit-stat">
+            <b>{bestStreak(idx.get(yh.id), r.from, yearTo)}</b>
+            <span>Best streak</span>
+          </div>
+          <div className="card habit-stat">
+            <b>{countLogged(idx.get(yh.id), r.from, yearTo)}</b>
+            <span>Days logged</span>
+          </div>
         </div>
-        <div className="card habit-stat">
-          <b>{bestStreak(idx.get(yh.id), r.from, yearTo)}</b>
-          <span>Best streak</span>
-        </div>
-        <div className="card habit-stat">
-          <b>{countLogged(idx.get(yh.id), r.from, yearTo)}</b>
-          <span>Days logged</span>
-        </div>
-      </div>
+      ) : null}
     </>
-  ) : null;
+  );
 
   // --------------------------------------------------------------- summary
   const sumFrom = view === 'week' ? r.from : monthStart(view === 'month' ? r.from : today);
@@ -347,7 +392,7 @@ export function Habits() {
   ) : (
     <>
       {view === 'week' ? week : view === 'month' ? month : yearView}
-      <Legend habits={list} />
+      <Legend habits={view === 'year' && yh ? [yh] : list} photos={view === 'year'} />
     </>
   );
 
@@ -378,10 +423,11 @@ export function Habits() {
         {wide ? (
           <div className="two-col">
             <div className="col-main">
-              {!empty ? <div className="habit-hint muted">{view === 'year' ? 'Switch to Week or Month to log a day' : 'Click a box to tick it off, or pick an option'}</div> : null}
+              {!empty && view !== 'year' ? <div className="habit-hint muted">Click a box to tick it off, or pick an option</div> : null}
               {main}
             </div>
             <aside className="col-side">
+              {view === 'year' && shownDay && !empty ? <DayPanel key={shownDay} day={shownDay} today={today} habits={list} logs={idx} onGo={goDay} /> : null}
               {picked && pick ? (
                 <Section
                   title="Log"
@@ -400,7 +446,7 @@ export function Habits() {
                   </div>
                 </Section>
               ) : null}
-              {list.length ? summary : null}
+              {list.length && view !== 'year' ? summary : null}
             </aside>
           </div>
         ) : (
@@ -410,6 +456,7 @@ export function Habits() {
           </div>
         )}
       </main>
+      {!wide && view === 'year' && openDay ? <DaySheet day={openDay} today={today} habits={list} logs={idx} onGo={goDay} onClose={() => setOpenDay(null)} /> : null}
       {!wide && picked && pick ? <HabitDaySheet habit={picked} day={pick.day} today={today} log={pickedLog} onClose={() => setPick(null)} /> : null}
     </Screen>
   );

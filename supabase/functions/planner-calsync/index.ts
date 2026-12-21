@@ -6,7 +6,7 @@
 //  - A signed-in user: action "sync" syncs that user's calendars (or one, with calendar_id).
 // Calendars that push their own events (Apps Script, see planner-calpush) are skipped here.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { parseFeed } from './parse.ts';
+import { addDays, klDate, parseFeed, PAST_DAYS, PERSONAL_PAST_DAYS } from './parse.ts';
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
   auth: { persistSession: false },
@@ -51,20 +51,27 @@ interface Cal {
   user_id: string;
   name: string;
   url: string;
+  space: string;
 }
 
 async function syncOne(cal: Cal): Promise<{ id: string; name: string; events?: number; error?: string }> {
   try {
     const text = await fetchFeed(cal.url);
-    const rows = parseFeed(text, { user_id: cal.user_id, calendar_id: cal.id });
+    const now = new Date();
+    const personal = cal.space === 'personal';
+    const pastDays = personal ? PERSONAL_PAST_DAYS : PAST_DAYS;
+    const rows = parseFeed(text, { user_id: cal.user_id, calendar_id: cal.id }, now, pastDays);
     const stamp = new Date().toISOString();
     for (let i = 0; i < rows.length; i += 500) {
       const chunk = rows.slice(i, i + 500).map((r) => ({ ...r, synced_at: stamp }));
       const { error } = await admin.from('planner_events').upsert(chunk, { onConflict: 'calendar_id,uid' });
       if (error) throw new Error(error.message);
     }
-    // Anything not in this read was deleted or moved out of the window.
-    const { error: delError } = await admin.from('planner_events').delete().eq('calendar_id', cal.id).lt('synced_at', stamp);
+    // Anything not in this read was deleted or moved out of the window. Personal events older
+    // than the window are kept: the year grid still shows them.
+    let gone = admin.from('planner_events').delete().eq('calendar_id', cal.id).lt('synced_at', stamp);
+    if (personal) gone = gone.gte('end_date', addDays(klDate(now), -pastDays));
+    const { error: delError } = await gone;
     if (delError) throw new Error(delError.message);
     await admin
       .from('planner_calendars')
@@ -90,7 +97,7 @@ Deno.serve(async (req: Request) => {
       const { data: cfg } = await admin.from('push_config').select('cron_secret').eq('id', 1).single();
       if (!cfg || secret !== cfg.cron_secret) return json({ error: 'Unauthorized' }, 401);
       if (body.action !== 'run') return json({ error: 'Unknown action' }, 400);
-      const { data: cals } = await admin.from('planner_calendars').select('id,user_id,name,url').eq('enabled', true).eq('source', 'ical');
+      const { data: cals } = await admin.from('planner_calendars').select('id,user_id,name,url,space').eq('enabled', true).eq('source', 'ical');
       const results = [];
       for (const c of (cals ?? []) as Cal[]) results.push(await syncOne(c));
       return json({ calendars: results.length, failed: results.filter((r) => r.error).length });
@@ -101,7 +108,7 @@ Deno.serve(async (req: Request) => {
     if (authError || !auth.user) return json({ error: 'Unauthorized' }, 401);
     if (body.action !== 'sync') return json({ error: 'Unknown action' }, 400);
 
-    let q = admin.from('planner_calendars').select('id,user_id,name,url').eq('user_id', auth.user.id).eq('source', 'ical');
+    let q = admin.from('planner_calendars').select('id,user_id,name,url,space').eq('user_id', auth.user.id).eq('source', 'ical');
     if (body.calendar_id) q = q.eq('id', body.calendar_id);
     else q = q.eq('enabled', true);
     const { data: cals, error } = await q;
