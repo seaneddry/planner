@@ -556,9 +556,9 @@ export async function moveOptionDays(fromOptionId: string, toOptionId: string): 
 }
 
 /** Logs a day: option id for "options" habits, null for a done "check" habit. Works offline. */
-export async function setHabitDay(existing: HabitLog | undefined, habitId: string, day: string, optionId: string | null): Promise<void> {
+export async function setHabitDay(existing: HabitLog | undefined, habitId: string, day: string, optionId: string | null, newLogId?: string): Promise<void> {
   if (existing) await write({ type: 'update', table: 'planner_habit_logs', id: existing.id, patch: { option_id: optionId } });
-  else await write({ type: 'insert', table: 'planner_habit_logs', row: { id: newId(), habit_id: habitId, day, option_id: optionId } });
+  else await write({ type: 'insert', table: 'planner_habit_logs', row: { id: newLogId ?? newId(), habit_id: habitId, day, option_id: optionId } });
 }
 
 export async function clearHabitDay(existing: HabitLog): Promise<void> {

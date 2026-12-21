@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { clearHabitDay, completeItem, setHabitDay, updateItem } from '../api';
+import { completeItem, updateItem } from '../api';
 import { SpaceSwitch } from '../components/Bits';
 import { Icon } from '../components/Icon';
 import { Screen } from '../components/Screen';
@@ -11,7 +11,7 @@ import { useToast } from '../components/Toast';
 import { nextFreeDay } from '../lib/clash';
 import { addDays, daysBetween, fullDate, isoWeekday, klParts, shortDate, timeLabel, todayKL } from '../lib/dates';
 import { eventsByDay, useEvents } from '../lib/events';
-import { activeHabits, indexLogs, useHabitLogs, useHabits } from '../lib/habits';
+import { activeHabits, logHabitDay, useLogIndex, useHabitLogs, useHabits } from '../lib/habits';
 import type { LogIndex } from '../lib/habits';
 import { inSpace, sortItems, useOpenItems } from '../lib/items';
 import { KINDS } from '../lib/labels';
@@ -140,7 +140,7 @@ export function WrapUp() {
   };
 
   const shownHabits = space === 'work' ? [] : activeHabits(habits.data);
-  const idx = indexLogs(logs.data);
+  const idx = useLogIndex(logs.data);
   const ready = !!list && list.space === space && (space === 'work' || (!!habits.data && !!logs.data));
   if (!ready) {
     const error = items.error ?? habits.error ?? logs.error;
@@ -355,20 +355,10 @@ function Undo({ show, onUndo, text }: { show: boolean; onUndo: () => void; text:
 function HabitChips({ habits, idx, day }: { habits: Habit[]; idx: LogIndex; day: string }) {
   const bump = useBump();
   const toast = useToast();
-  const busy = useRef(false);
-  async function pick(h: Habit, optionId: string | null) {
-    if (busy.current) return;
-    busy.current = true;
+  function pick(h: Habit, optionId: string | null) {
     const log = idx.get(h.id)?.get(day);
-    try {
-      if (log && log.option_id === optionId) await clearHabitDay(log);
-      else await setHabitDay(log, h.id, day, optionId);
-      bump();
-    } catch (e) {
-      toast(errorMessage(e));
-    } finally {
-      busy.current = false;
-    }
+    const same = log && log.option_id === optionId;
+    logHabitDay(h.id, day, log, same ? undefined : optionId, bump, (e) => toast(errorMessage(e)));
   }
   return (
     <div className="group-body">

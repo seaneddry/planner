@@ -1,7 +1,6 @@
-import { useRef } from 'react';
 import { useToast } from './Toast';
 import { Icon } from './Icon';
-import { clearHabitDay, setHabitDay } from '../api';
+import { logHabitDay } from '../lib/habits';
 import { errorMessage, useBump } from '../lib/useQuery';
 import { relativeDay, shortDate } from '../lib/dates';
 import type { Habit, HabitLog } from '../types';
@@ -23,27 +22,17 @@ export function HabitDayPicker({ habit, day, log, onDone }: { habit: Habit; day:
   const bump = useBump();
   const toast = useToast();
 
-  async function pick(c: Choice) {
-    try {
-      const same = log && (habit.kind === 'check' || log.option_id === c.optionId);
-      if (same) await clearHabitDay(log);
-      else await setHabitDay(log, habit.id, day, c.optionId);
-      bump();
-      onDone?.();
-    } catch (e) {
-      toast(errorMessage(e));
-    }
+  const fail = (e: unknown) => toast(errorMessage(e));
+
+  function pick(c: Choice) {
+    const same = log && (habit.kind === 'check' || log.option_id === c.optionId);
+    logHabitDay(habit.id, day, log, same ? undefined : c.optionId, bump, fail);
+    onDone?.();
   }
 
-  async function clear() {
-    if (!log) return onDone?.();
-    try {
-      await clearHabitDay(log);
-      bump();
-      onDone?.();
-    } catch (e) {
-      toast(errorMessage(e));
-    }
+  function clear() {
+    if (log) logHabitDay(habit.id, day, log, undefined, bump, fail);
+    onDone?.();
   }
 
   return (
@@ -51,7 +40,7 @@ export function HabitDayPicker({ habit, day, log, onDone }: { habit: Habit; day:
       {choices(habit).map((c) => {
         const on = !!log && (habit.kind === 'check' || log.option_id === c.optionId);
         return (
-          <button key={c.key} className={`habit-choice ${on ? 'is-on' : ''}`} onClick={() => void pick(c)} aria-pressed={on}>
+          <button key={c.key} className={`habit-choice ${on ? 'is-on' : ''}`} onClick={() => pick(c)} aria-pressed={on}>
             <span className="habit-swatch" style={{ background: c.color }} aria-hidden="true" />
             <span className="habit-choice-label">{c.label}</span>
             {on ? <Icon name="check" size={18} strokeWidth={2.6} /> : null}
@@ -59,7 +48,7 @@ export function HabitDayPicker({ habit, day, log, onDone }: { habit: Habit; day:
         );
       })}
       {log ? (
-        <button className="habit-clear" onClick={() => void clear()}>
+        <button className="habit-clear" onClick={() => clear()}>
           {habit.kind === 'check' ? 'Mark as not done' : 'Clear this day'}
         </button>
       ) : null}
@@ -71,21 +60,8 @@ export function HabitDayPicker({ habit, day, log, onDone }: { habit: Habit; day:
 export function useToggleCheck() {
   const bump = useBump();
   const toast = useToast();
-  const busy = useRef(new Set<string>());
-  return async (habit: Habit, day: string, log: HabitLog | undefined) => {
-    const key = `${habit.id}:${day}`;
-    if (busy.current.has(key)) return; // ignore a quick double tap while the first one saves
-    busy.current.add(key);
-    try {
-      if (log) await clearHabitDay(log);
-      else await setHabitDay(undefined, habit.id, day, null);
-      bump();
-    } catch (e) {
-      toast(errorMessage(e));
-    } finally {
-      busy.current.delete(key);
-    }
-  };
+  return (habit: Habit, day: string, log: HabitLog | undefined) =>
+    logHabitDay(habit.id, day, log, log ? undefined : null, bump, (e) => toast(errorMessage(e)));
 }
 
 export function dayTitle(day: string, today: string): string {

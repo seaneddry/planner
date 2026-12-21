@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Icon } from './Icon';
 import { nowTimeKL, todayKL } from '../lib/dates';
-import { activeHabits, indexLogs, useHabitLogs, useHabits } from '../lib/habits';
+import { activeHabits, useLogIndex, useHabitLogs, useHabits } from '../lib/habits';
 import { useOpenItems } from '../lib/items';
 import { useRefs } from '../lib/refs';
 import { WRAP_HOUR, closeWrapUp, leftovers, wrapUpClosed } from '../lib/wrapup';
@@ -29,7 +29,7 @@ function Card() {
   if (closed || !items.data) return null;
 
   const left = leftovers(items.data, space, today).length;
-  const idx = indexLogs(logs.data);
+  const idx = useLogIndex(logs.data);
   const open = space === 'work' || !logs.data ? 0 : activeHabits(habits.data).filter((h) => !idx.get(h.id)?.has(today)).length;
   if (!left && !open) return null;
   const things = `${left} ${left === 1 ? 'thing' : 'things'} left`;
