@@ -8,7 +8,7 @@
     "typecheck": "tsc --noEmit",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --experimental-strip-types --test src/lib/parse.test.ts"
+    "test": "node --experimental-strip-types --test src/lib/parse.test.ts src/lib/day.test.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.117.2",

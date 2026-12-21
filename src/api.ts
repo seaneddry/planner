@@ -6,6 +6,8 @@ import type {
   Brief,
   CalEvent,
   CalendarFeed,
+  DayPage,
+  DayPhoto,
   Habit,
   HabitLog,
   Holiday,
@@ -563,3 +565,60 @@ export async function clearHabitDay(existing: HabitLog): Promise<void> {
   await write({ type: 'delete', table: 'planner_habit_logs', id: existing.id });
 }
 
+
+// ------------------------------------------------------------------ day pages
+
+export const MAX_DAY_PHOTOS = 3;
+const DAY_BUCKET = 'planner-days';
+
+export async function getDayPage(day: string): Promise<DayPage | null> {
+  return check(await supabase.from('planner_days').select('day,note,summary').eq('day', day).maybeSingle()) as DayPage | null;
+}
+
+export async function saveDayNote(day: string, note: string): Promise<void> {
+  check(await supabase.from('planner_days').upsert({ day, note: note.trim() || null }, { onConflict: 'user_id,day' }));
+}
+
+/** Writes the summary, or returns the saved one when nothing about the day changed. Null: nothing to sum up. */
+export async function summariseDay(day: string): Promise<string | null> {
+  const { data, error } = await supabase.functions.invoke('planner-day', { body: { day } });
+  if (error) throw new Error(await functionError(error));
+  return (data as { summary: string | null }).summary;
+}
+
+export async function listDayPhotos(from: string, to: string): Promise<DayPhoto[]> {
+  return check(
+    await supabase.from('planner_day_photos').select('id,day,path').gte('day', from).lte('day', to).order('created_at').limit(2000),
+  ) as DayPhoto[];
+}
+
+export async function addDayPhoto(day: string, photo: Blob): Promise<void> {
+  const { data: auth } = await supabase.auth.getSession();
+  const uid = auth.session?.user.id;
+  if (!uid) throw new Error('Sign in again to add photos.');
+  const id = newId();
+  const path = `${uid}/${day}/${id}.jpg`;
+  check(await supabase.storage.from(DAY_BUCKET).upload(path, photo, { contentType: 'image/jpeg', cacheControl: '31536000' }));
+  const { error } = await supabase.from('planner_day_photos').insert({ id, day, path });
+  if (error) {
+    await supabase.storage.from(DAY_BUCKET).remove([path]);
+    throw new Error(error.message);
+  }
+}
+
+export async function deleteDayPhoto(photo: DayPhoto): Promise<void> {
+  check(await supabase.storage.from(DAY_BUCKET).remove([photo.path]));
+  check(await supabase.from('planner_day_photos').delete().eq('id', photo.id));
+}
+
+/** Private photos need a signed address. They are reused for most of their hour, so flicking between days is quick. */
+const signed = new Map<string, { url: string; until: number }>();
+export async function dayPhotoUrls(paths: string[]): Promise<Record<string, string>> {
+  const now = Date.now();
+  const missing = paths.filter((p) => (signed.get(p)?.until ?? 0) < now);
+  if (missing.length) {
+    const rows = check(await supabase.storage.from(DAY_BUCKET).createSignedUrls(missing, 3600));
+    for (const r of rows) if (r.path && r.signedUrl) signed.set(r.path, { url: r.signedUrl, until: now + 50 * 60000 });
+  }
+  return Object.fromEntries(paths.flatMap((p) => (signed.has(p) ? [[p, signed.get(p)!.url]] : [])));
+}

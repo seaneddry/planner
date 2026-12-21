@@ -215,12 +215,6 @@ button.habit-cell:active {
 .habit-cell-lg {
   border-radius: 8px;
 }
-.habit-cell-xs {
-  border-radius: 2px;
-}
-.habit-cell-xs.is-today {
-  box-shadow: 0 0 0 1px var(--ink);
-}
 
 .habit-swatch {
   display: inline-block;
@@ -319,8 +313,7 @@ button.habit-cell:active {
   min-width: 720px;
 }
 
-.habit-month-cards,
-.habit-year-cards {
+.habit-month-cards {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
@@ -345,28 +338,12 @@ button.habit-cell:active {
   border-radius: 4px;
 }
 
-.habit-year {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-.habit-year-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
 .habit-year-month {
   width: 28px;
   flex: none;
   font-size: 11px;
   font-weight: 600;
   color: var(--ink-3);
-}
-.habit-year-days {
-  flex: 1;
-  display: grid;
-  grid-template-columns: repeat(31, minmax(0, 1fr));
-  gap: 2px;
 }
 .habit-year-pct {
   margin: -4px 0 10px;
@@ -619,13 +596,270 @@ button.habit-cell:active {
   .two-col.habit-manage {
     grid-template-columns: minmax(0, 1fr) minmax(360px, 1.2fr);
   }
-  .habit-year-cards {
-    gap: 16px;
-  }
 }
 
 @media (max-width: 899px) {
   .habit-week {
     gap: 8px 5px;
   }
+}
+
+/* ---------------------------------------------------------- Year in boxes */
+.year-grid {
+  display: grid;
+  align-items: center;
+}
+.year-grid-tall {
+  grid-template-columns: 18px repeat(12, minmax(0, 1fr));
+  gap: 3px;
+}
+.year-grid-tall .year-box {
+  aspect-ratio: auto;
+  height: 19px;
+  border-radius: 4px;
+}
+.year-grid-wide {
+  grid-template-columns: 30px repeat(31, minmax(0, 1fr));
+  gap: 4px;
+}
+.year-date {
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.year-box {
+  position: relative;
+}
+.year-box.is-selected {
+  z-index: 1;
+}
+.year-grid-tall .year-box.is-today {
+  box-shadow: 0 0 0 1.5px var(--ink);
+}
+.year-grid .year-box.is-selected {
+  box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--ink);
+}
+.year-dot {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+.is-logged > .year-dot {
+  background: #fff;
+}
+.year-dot-key {
+  background: radial-gradient(circle, #fff 0 2px, #6b6b70 2.5px);
+}
+
+.day-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.day-panel {
+  padding: 18px;
+}
+/* Solid, not glass: the coloured grid behind would show through the text. A steady height
+   keeps the arrows in place while moving from day to day. */
+.day-sheet-wrap {
+  background: var(--bg);
+  min-height: 82dvh;
+}
+.day-sheet {
+  padding: 10px 20px 12px;
+}
+.day-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.day-head-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+}
+.day-head-title h2 {
+  font-size: 21px;
+  line-height: 1.2;
+}
+.day-head .icon-circle {
+  width: 44px;
+  height: 44px;
+  border-radius: 22px;
+}
+.day-head .icon-circle:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.day-photos {
+  display: grid;
+  gap: 6px;
+  height: 190px;
+  border-radius: 18px;
+  overflow: hidden;
+}
+.day-photos-2,
+.day-photos-3 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.day-photos-3 {
+  grid-template-columns: 2fr 1fr;
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+.day-photos-3 > :first-child {
+  grid-row: span 2;
+}
+.day-photo {
+  display: block;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: var(--fill);
+  cursor: zoom-in;
+}
+.day-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.day-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 52px;
+  border: 1.5px dashed var(--ink-3);
+  border-radius: 16px;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.day-add.is-small {
+  min-height: 44px;
+  margin-top: -8px;
+  border: 0;
+  font-size: 13px;
+}
+.day-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 60; /* same as sheets: whichever was opened last is on top */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: calc(var(--safe-top) + 16px) 16px calc(var(--safe-bottom) + 16px);
+  background: rgb(0 0 0 / 0.92);
+}
+.day-viewer img {
+  min-height: 0;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 12px;
+}
+.day-viewer-bar {
+  flex: none;
+  display: flex;
+  gap: 12px;
+}
+.day-viewer-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 22px;
+  background: rgb(255 255 255 / 0.16);
+  color: #fff;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.day-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.day-label {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.day-summary {
+  font-size: 15px;
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.day-habits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.day-habit {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  padding: 0 12px 0 10px;
+  border-radius: 16px;
+  background: var(--fill);
+  font-size: 13px;
+  font-weight: 600;
+}
+.day-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 15px;
+  line-height: 1.3;
+}
+.day-line > svg {
+  flex: none;
+  margin-top: 2px;
+}
+.day-line > span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.day-time {
+  flex: none;
+  width: 58px;
+  color: var(--ink-2);
+}
+.day-quiet {
+  font-size: 14px;
+}
+.day-note {
+  width: 100%;
+  height: 46px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--fill);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  text-overflow: ellipsis;
+}
+.day-note::placeholder {
+  color: var(--ink-2);
 }

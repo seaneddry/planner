@@ -3,13 +3,15 @@
 import ICAL from 'npm:ical.js@2.1.0';
 
 export const PAST_DAYS = 14;
+/** Personal calendars go back further, so the year grid can show what was on for past days. */
+export const PERSONAL_PAST_DAYS = 400;
 export const FUTURE_DAYS = 180;
 const MAX_OCCURRENCES = 1500;
 
-function klDate(d: Date): string {
+export function klDate(d: Date): string {
   return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' });
 }
-function addDays(iso: string, n: number): string {
+export function addDays(iso: string, n: number): string {
   const d = new Date(`${iso}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
@@ -74,7 +76,12 @@ function toRow(
 }
 
 /** Parses an iCal file into event rows inside the sync window, with repeats expanded. */
-export function parseFeed(text: string, base: { user_id: string; calendar_id: string }, now: Date = new Date()): Row[] {
+export function parseFeed(
+  text: string,
+  base: { user_id: string; calendar_id: string },
+  now: Date = new Date(),
+  pastDays: number = PAST_DAYS,
+): Row[] {
   const root = new ICAL.Component(ICAL.parse(text));
   for (const tz of root.getAllSubcomponents('vtimezone')) {
     try {
@@ -85,7 +92,7 @@ export function parseFeed(text: string, base: { user_id: string; calendar_id: st
   }
 
   const today = klDate(now);
-  const from = new Date(`${addDays(today, -PAST_DAYS)}T00:00:00+08:00`).getTime();
+  const from = new Date(`${addDays(today, -pastDays)}T00:00:00+08:00`).getTime();
   const to = new Date(`${addDays(today, FUTURE_DAYS)}T00:00:00+08:00`).getTime();
 
   const vevents = root.getAllSubcomponents('vevent');
