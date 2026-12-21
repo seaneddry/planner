@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Section } from './Bits';
-import { HabitDaySheet } from './HabitDay';
+import { HabitDaySheet, useToggleCheck } from './HabitDay';
 import { activeHabits, cellColor, indexLogs, useHabitLogs, useHabits } from '../lib/habits';
 import { addDays, daysBetween, monthLabel, monthStart, todayKL } from '../lib/dates';
 import type { Habit } from '../types';
@@ -15,6 +15,8 @@ export function HabitsToday({ wide }: { wide: boolean }) {
   const list = activeHabits(habits.data);
   const idx = indexLogs(logs.data);
   const [pick, setPick] = useState<{ habit: Habit; day: string } | null>(null);
+  const toggleCheck = useToggleCheck();
+  const tap = (h: Habit, d: string) => (h.kind === 'check' ? void toggleCheck(h, d, idx.get(h.id)?.get(d)) : setPick({ habit: h, day: d }));
 
   if (habits.data && list.length === 0) {
     return (
@@ -41,7 +43,7 @@ export function HabitsToday({ wide }: { wide: boolean }) {
     const style = { background: cellColor(h, log, d, today) };
     const c = `habit-cell ${cls} ${d === today ? 'is-today' : ''}`;
     if (d > today) return <span key={d} className={c} style={style} aria-hidden="true" />;
-    return <button key={d} className={c} style={style} onClick={() => setPick({ habit: h, day: d })} aria-label={`${h.name}, ${d}`} />;
+    return <button key={d} className={c} style={style} onClick={() => tap(h, d)} aria-label={`${h.name}, ${d}`} />;
   };
 
   const elapsed = daysBetween(from, today) + 1;
