@@ -6,6 +6,7 @@ import { CappedSection, EmptyLine, OfflineBanner, PaymentRow, Section, SpaceSwit
 import { ErrorNotice } from '../components/States';
 import { Icon } from '../components/Icon';
 import { EventRow } from '../components/EventRow';
+import { WrapCard } from '../components/WrapCard';
 import { HabitsToday } from '../components/HabitsToday';
 import { eventIsPast, eventsByDay, useEvents } from '../lib/events';
 import { listDoneBetween, listHolidays, listLeave, listPayments } from '../api';
@@ -176,6 +177,7 @@ export function Today() {
 
         {wide ? (
           <div className="stack-tight">
+            <WrapCard />
             <BriefCard />
             <div className="two-col">
               <div className="col-main">
@@ -192,6 +194,7 @@ export function Today() {
           </div>
         ) : (
           <div className="stack-tight">
+            <WrapCard />
             <BriefCard />
             {scheduleCard}
             {todoCard}

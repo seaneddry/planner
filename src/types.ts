@@ -198,6 +198,7 @@ export interface Settings {
   default_remind_time: string;
   brief_enabled: boolean;
   brief_push: boolean;
+  wrap_push: boolean;
   ics_token: string;
   ics_work_detail: 'full' | 'minimal';
   holiday_scopes: string[];

@@ -5,8 +5,11 @@ import { Icon } from '../components/Icon';
 import { EmptyLine, Section } from '../components/Bits';
 import { Empty } from '../components/States';
 import { useToast } from '../components/Toast';
+import { LeaveClashSheet } from '../components/LeaveClashSheet';
+import type { LeaveClash } from '../components/LeaveClashSheet';
 import { ConfirmSheet } from '../components/ConfirmSheet';
-import { deleteLeave, deletePerson, listHolidays, listLeave, saveLeave, savePerson } from '../api';
+import { deleteLeave, deletePerson, listHolidays, listLeave, listOpenItems, saveLeave, savePerson } from '../api';
+import { holidayMap } from '../lib/clash';
 import { useRefs, useWide } from '../lib/refs';
 import { errorMessage, useBump, useQuery } from '../lib/useQuery';
 import { addDays, dateRange, isWeekend, shortDate, startOfWeek, todayKL, weekdayShort } from '../lib/dates';
@@ -30,6 +33,22 @@ export function Team() {
   const [sheet, setSheet] = useState<Partial<Leave> | null>(null);
   const [newName, setNewName] = useState('');
   const [member, setMember] = useState<Person | null>(null);
+
+  const [clash, setClash] = useState<LeaveClash | null>(null);
+
+  /** Once leave is saved, look for open items for that person that fall inside it. */
+  async function checkDue(personId: string, from: string, to: string) {
+    const person = people.find((p) => p.id === personId);
+    const first = from < today ? today : from;
+    if (!person || to < first) return;
+    try {
+      const [open, away, hols] = await Promise.all([listOpenItems(), listLeave(first, addDays(to, 92)), listHolidays(first, addDays(to, 92), scopes)]);
+      const due = open.filter((i) => i.person_id === personId && i.due_on && i.due_on >= first && i.due_on <= to);
+      if (due.length) setClash({ person, items: due, leave: away, holidays: holidayMap(hols) });
+    } catch {
+      /* The leave is saved; the check is only a courtesy. */
+    }
+  }
 
   const team = people.filter((p) => p.is_team);
   const holidayOn = new Map((holidays.data ?? []).map((h) => [h.holiday_on, h.name]));
@@ -193,12 +212,13 @@ export function Team() {
       </main>
 
       {member ? <MemberSheet person={member} onClose={() => setMember(null)} onSaved={() => { setMember(null); bump(); leave.reload(); }} /> : null}
-      {sheet ? <LeaveSheet leave={sheet} onClose={() => setSheet(null)} onSaved={() => { setSheet(null); bump(); leave.reload(); }} /> : null}
+      {sheet ? <LeaveSheet leave={sheet} onClose={() => setSheet(null)} onSaved={(l) => { setSheet(null); bump(); leave.reload(); if (l) void checkDue(l.person, l.from, l.to); }} /> : null}
+      {clash ? <LeaveClashSheet clash={clash} onClose={() => setClash(null)} /> : null}
     </Screen>
   );
 }
 
-function LeaveSheet({ leave, onClose, onSaved }: { leave: Partial<Leave>; onClose: () => void; onSaved: () => void }) {
+function LeaveSheet({ leave, onClose, onSaved }: { leave: Partial<Leave>; onClose: () => void; onSaved: (fullDays?: { person: string; from: string; to: string }) => void }) {
   const { people } = useRefs();
   const toast = useToast();
   const team = people.filter((p) => p.is_team);
@@ -215,7 +235,7 @@ function LeaveSheet({ leave, onClose, onSaved }: { leave: Partial<Leave>; onClos
     try {
       await saveLeave({ ...(leave.id ? { id: leave.id } : {}), person_id: personId, starts_on: from, ends_on: to, part: from === to ? part : 'full', kind, note: note.trim() || null });
       toast('Leave saved');
-      onSaved();
+      onSaved(from !== to || part === 'full' ? { person: personId, from, to } : undefined);
     } catch (e) {
       toast(errorMessage(e));
     }

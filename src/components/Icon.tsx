@@ -15,6 +15,7 @@ const paths: Record<string, string> = {
   gift: 'M4 11h16v10H4V11ZM3 7h18v4H3V7ZM12 7v14M12 7c-1.5-3-5.5-3.5-5.5-1S10 7 12 7c2 0 5.5.5 5.5-1S13.5 4 12 7Z',
   plus: 'M12 5v14M5 12h14',
   x: 'M6 6l12 12M18 6 6 18',
+  alert: 'M12 4 2.8 20h18.4L12 4ZM12 10v4.5M12 17.4v.1',
   check: 'm5 12.5 4.5 4.5L19 7.5',
   'chevron-left': 'm15 5-7 7 7 7',
   'chevron-right': 'm9 5 7 7-7 7',

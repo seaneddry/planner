@@ -125,8 +125,8 @@ export function Settings() {
                 <>
                   <div className="row">
                     <span className="row-label">
-                      Reminders and morning brief
-                      <span className="row-sub">Each item’s reminder, plus the brief at 8am</span>
+                      Reminders, morning brief and wrap-up
+                      <span className="row-sub">Each item’s reminder, plus the brief at 8am and wrap-up at 9pm</span>
                     </span>
                     <Switch checked={push?.kind === 'on'} onChange={(v) => void togglePush(v)} label="Notifications" />
                   </div>
@@ -171,6 +171,19 @@ export function Settings() {
                   <Icon name="chevron-right" size={18} />
                 </span>
               </Link>
+            </div>
+          </div>
+
+          <div className="group">
+            <div className="group-header">Evening wrap-up</div>
+            <div className="group-body">
+              <div className="row">
+                <span className="row-label">
+                  Remind me at 9pm
+                  <span className="row-sub">Only when something is left over or a habit isn’t logged</span>
+                </span>
+                <Switch checked={settings?.wrap_push ?? true} onChange={(v) => void patch({ wrap_push: v })} label="Evening wrap-up notification" />
+              </div>
             </div>
           </div>
 

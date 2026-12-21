@@ -39,6 +39,7 @@ export function More() {
               <Row to="/habits" icon="grid" label="Habits" />
               <Row to="/waiting" icon="hourglass" label="Waiting on" count={waiting} />
               <Row to="/brief" icon="sparkle" label="Morning brief" />
+              <Row to="/wrap-up" icon="moon" label="Evening wrap-up" />
               <Row to="/search" icon="search" label="Search" />
             </div>
           </div>

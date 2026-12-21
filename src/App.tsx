@@ -27,6 +27,7 @@ import { Calendars } from './screens/Calendars';
 import { TaskLinks } from './screens/TaskLinks';
 import { Login } from './screens/Login';
 import { Habits } from './screens/Habits';
+import { WrapUp } from './screens/WrapUp';
 import { HabitEdit, HabitsManage } from './screens/HabitForm';
 
 function RequireAuth() {
@@ -108,6 +109,7 @@ const router = createBrowserRouter(
             { path: '/habits/:id', element: <HabitEdit />, handle: form },
             { path: '/search', element: <Search /> },
             { path: '/brief', element: <BriefPage /> },
+            { path: '/wrap-up', element: <WrapUp />, handle: form },
             { path: '/more', element: <More /> },
             { path: '/settings', element: <Settings /> },
             { path: '/settings/holidays', element: <Holidays /> },

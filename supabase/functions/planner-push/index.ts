@@ -2,7 +2,8 @@
 //
 // Two ways in:
 //  - A signed-in user (browser): action "public-key" or "test".
-//  - The cron job every 5 minutes (header x-cron-secret): action "run".
+//  - The cron jobs (header x-cron-secret): action "run" every 5 minutes for reminders, and
+//    "wrap-up" at 9pm Malaysia time for the evening wrap-up.
 // Uses the VAPID key pair the expense tracker already keeps in public.push_config (service role
 // only), but its own subscription table, so planner notifications open the planner.
 import { createClient } from 'npm:@supabase/supabase-js@2';
@@ -55,7 +56,7 @@ interface Sub {
   auth: string;
 }
 
-async function sendAll(subs: Sub[], payload: unknown, cfg: Cfg): Promise<number> {
+async function sendAll(subs: Sub[], payload: unknown, cfg: Cfg, ttl = 6 * 3600): Promise<number> {
   webpush.setVapidDetails(
     cfg.contact ? `mailto:${cfg.contact}` : 'mailto:notifications@example.com',
     cfg.vapid_public,
@@ -67,7 +68,7 @@ async function sendAll(subs: Sub[], payload: unknown, cfg: Cfg): Promise<number>
       await webpush.sendNotification(
         { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
         JSON.stringify(payload),
-        { TTL: 6 * 3600, urgency: 'high' },
+        { TTL: ttl, urgency: 'high' },
       );
       delivered++;
     } catch (e) {
@@ -173,6 +174,24 @@ async function runReminders(cfg: Cfg) {
   return { due: due.length, users: byUser.size, notifications };
 }
 
+/** The 9pm nudge. planner_wrap_due() already leaves out anyone with nothing to wrap up. */
+async function runWrapUp(cfg: Cfg) {
+  const { data, error } = await admin.rpc('planner_wrap_due');
+  if (error) throw new Error(error.message);
+  let notifications = 0;
+  for (const { user_id } of (data ?? []) as { user_id: string }[]) {
+    const { data: subs } = await admin.from('planner_push_subscriptions').select('id,endpoint,p256dh,auth').eq('user_id', user_id);
+    if (!subs?.length) continue;
+    notifications += await sendAll(
+      subs as Sub[],
+      { title: 'Wrap up your day', body: 'Sort what’s left and tick your habits. About 30 seconds.', url: 'wrap-up', tag: 'wrap-up' },
+      cfg,
+      3 * 3600,
+    );
+  }
+  return { notifications };
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405);
@@ -184,6 +203,7 @@ Deno.serve(async (req: Request) => {
     if (secret) {
       const cfg = await loadConfig();
       if (secret !== cfg.cron_secret) return json({ error: 'Unauthorized' }, 401);
+      if (body.action === 'wrap-up') return json(await runWrapUp(cfg));
       if (body.action !== 'run') return json({ error: 'Unknown action' }, 400);
       return json(await runReminders(cfg));
     }
