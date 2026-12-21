@@ -14,7 +14,7 @@ import {
   countLogged,
   currentStreak,
   habitSwatches,
-  indexLogs,
+  useLogIndex,
   useHabitLogs,
   useHabits,
 } from '../lib/habits';
@@ -127,7 +127,7 @@ export function Habits() {
   const habits = useHabits();
   const logs = useHabitLogs(from, to);
   const list = activeHabits(habits.data);
-  const idx = indexLogs(logs.data);
+  const idx = useLogIndex(logs.data);
 
   function setView(v: View) {
     setViewState(v);
@@ -145,7 +145,7 @@ export function Habits() {
   const onPick = (h: Habit, day: string) => {
     if (h.kind === 'check') {
       setPick(null);
-      void toggleCheck(h, day, idx.get(h.id)?.get(day));
+      toggleCheck(h, day, idx.get(h.id)?.get(day));
     } else setPick({ habitId: h.id, day });
   };
   const picked = pick ? list.find((h) => h.id === pick.habitId) : undefined;

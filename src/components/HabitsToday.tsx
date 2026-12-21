@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Section } from './Bits';
 import { HabitDaySheet, useToggleCheck } from './HabitDay';
-import { activeHabits, cellColor, indexLogs, useHabitLogs, useHabits } from '../lib/habits';
+import { activeHabits, cellColor, useLogIndex, useHabitLogs, useHabits } from '../lib/habits';
 import { addDays, daysBetween, monthLabel, monthStart, todayKL } from '../lib/dates';
 import type { Habit } from '../types';
 
@@ -13,10 +13,10 @@ export function HabitsToday({ wide }: { wide: boolean }) {
   const habits = useHabits();
   const logs = useHabitLogs(from, today);
   const list = activeHabits(habits.data);
-  const idx = indexLogs(logs.data);
+  const idx = useLogIndex(logs.data);
   const [pick, setPick] = useState<{ habit: Habit; day: string } | null>(null);
   const toggleCheck = useToggleCheck();
-  const tap = (h: Habit, d: string) => (h.kind === 'check' ? void toggleCheck(h, d, idx.get(h.id)?.get(d)) : setPick({ habit: h, day: d }));
+  const tap = (h: Habit, d: string) => (h.kind === 'check' ? toggleCheck(h, d, idx.get(h.id)?.get(d)) : setPick({ habit: h, day: d }));
 
   if (habits.data && list.length === 0) {
     return (

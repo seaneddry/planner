@@ -1,4 +1,5 @@
-import { listHabitLogs, listHabits } from '../api';
+import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { clearHabitDay, listHabitLogs, listHabits, newId, setHabitDay } from '../api';
 import { useQuery } from './useQuery';
 import { addDays } from './dates';
 import type { Habit, HabitLog } from '../types';
@@ -24,14 +25,100 @@ export function activeHabits(habits: Habit[] | undefined): Habit[] {
 /** habit id -> day -> log */
 export type LogIndex = Map<string, Map<string, HabitLog>>;
 
-export function indexLogs(logs: HabitLog[] | undefined): LogIndex {
+export function indexLogs(logs: HabitLog[] | undefined, overrides?: Map<string, Pending>): LogIndex {
   const m: LogIndex = new Map();
-  for (const l of logs ?? []) {
+  const put = (l: HabitLog) => {
     let d = m.get(l.habit_id);
     if (!d) m.set(l.habit_id, (d = new Map()));
     d.set(l.day, l);
+  };
+  for (const l of logs ?? []) put(l);
+  for (const [key, p] of overrides ?? []) {
+    if (p.log) put(p.log);
+    else {
+      const [habitId, day] = key.split('|');
+      m.get(habitId)?.delete(day);
+    }
   }
   return m;
+}
+
+/* ------------------------------------------------------------------ instant taps
+   A tap changes the box at once: the new state is kept here while it saves, and
+   saves for the same box run one after another, so quick taps can't clash. */
+
+interface Pending {
+  log: HabitLog | null;
+  saving: number;
+}
+
+let pending = new Map<string, Pending>();
+const listeners = new Set<() => void>();
+const queues = new Map<string, Promise<void>>();
+
+function emit() {
+  pending = new Map(pending);
+  listeners.forEach((l) => l());
+}
+
+function subscribe(l: () => void) {
+  listeners.add(l);
+  return () => listeners.delete(l);
+}
+
+/** The logs index with any taps that are still saving already applied. */
+export function useLogIndex(logs: HabitLog[] | undefined): LogIndex {
+  const overrides = useSyncExternalStore(subscribe, () => pending);
+  // Fresh data from the server replaces taps that have finished saving.
+  useEffect(() => {
+    let changed = false;
+    for (const [k, p] of pending) if (p.saving === 0) (pending.delete(k), (changed = true));
+    if (changed) emit();
+  }, [logs]);
+  return useMemo(() => indexLogs(logs, overrides), [logs, overrides]);
+}
+
+/**
+ * Sets a habit's day to an option (or done, with null), or clears it with `undefined`.
+ * The box updates straight away; the save runs in the background.
+ */
+export function logHabitDay(
+  habitId: string,
+  day: string,
+  current: HabitLog | undefined,
+  optionId: string | null | undefined,
+  onSaved: () => void,
+  onError: (e: unknown) => void,
+): void {
+  const key = `${habitId}|${day}`;
+  const next: HabitLog | null =
+    optionId === undefined ? null : current ? { ...current, option_id: optionId } : { id: newId(), habit_id: habitId, day, option_id: optionId };
+  const p = pending.get(key);
+  pending.set(key, { log: next, saving: (p?.saving ?? 0) + 1 });
+  emit();
+
+  const run = async () => {
+    if (next === null) {
+      if (current) await clearHabitDay(current);
+    } else await setHabitDay(current, habitId, day, next.option_id, next.id);
+  };
+  const prev = queues.get(key) ?? Promise.resolve();
+  const job = prev.then(run).then(
+    () => {
+      const q = pending.get(key);
+      if (q) q.saving--;
+      onSaved();
+    },
+    (e) => {
+      pending.delete(key);
+      emit();
+      onError(e);
+    },
+  );
+  queues.set(key, job);
+  void job.finally(() => {
+    if (queues.get(key) === job) queues.delete(key);
+  });
 }
 
 /** The colour a day's box shows, or null when nothing is logged. */
