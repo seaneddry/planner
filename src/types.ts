@@ -157,6 +157,8 @@ export interface Holiday {
   estimated: boolean;
 }
 
+export type ListSort = 'custom' | 'az' | 'za' | 'unpacked' | 'newest';
+
 export interface PlannerList {
   id: string;
   name: string;
@@ -164,6 +166,9 @@ export interface PlannerList {
   is_template: boolean;
   starts_on: string | null;
   archived: boolean;
+  sort_by: ListSort;
+  /** Sections in the order set by hand; '' is the group without a section. */
+  section_order: string[];
   created_at: string;
 }
 
@@ -174,6 +179,7 @@ export interface ListEntry {
   section: string | null;
   done: boolean;
   sort: number;
+  created_at?: string;
 }
 
 export interface Review {

@@ -2810,3 +2810,109 @@ a.item-main:active {
     transition: none;
   }
 }
+
+/* ============================================================ Packing list order */
+
+.sort-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 4px 0 16px;
+  font-size: 13px;
+}
+
+.sort-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  color: var(--ink-2);
+}
+
+.sort-pick select {
+  height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--fill);
+  color: var(--ink);
+  font: inherit;
+  /* 16px or more, or iOS zooms in when it opens. */
+  font-size: 16px;
+}
+
+.section-move {
+  display: flex;
+  margin: -6px -8px -6px 0;
+}
+
+.section-move .icon-button {
+  width: 40px;
+  height: 36px;
+}
+
+.section-move .icon-button:first-child svg {
+  transform: rotate(180deg);
+}
+
+.section-move .icon-button:disabled {
+  opacity: 0.3;
+}
+
+.sortable-row {
+  position: relative;
+}
+
+.sortable-row + .sortable-row::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  right: 0;
+  left: 44px;
+  height: 0.5px;
+  background: var(--separator);
+}
+
+.is-sorting {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.is-sorting .sortable-row {
+  transition: transform 160ms ease;
+}
+
+.is-sorting .sortable-row.is-dragged {
+  z-index: 2;
+  background: var(--surface);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.18);
+  transition: none;
+}
+
+.drag-handle {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin-right: -8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  cursor: grab;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+
+.is-sorting .drag-handle {
+  cursor: grabbing;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .is-sorting .sortable-row {
+    transition: none;
+  }
+}
