@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Screen } from '../components/Screen';
 import { Icon } from '../components/Icon';
 import { BackLink, EmptyLine, Section } from '../components/Bits';
+import { SortableRows } from '../components/SortableRows';
 import { ConfirmSheet } from '../components/ConfirmSheet';
 import { Empty, ErrorNotice, Loading } from '../components/States';
 import { useToast } from '../components/Toast';
@@ -16,12 +18,15 @@ import {
   newId,
   saveList,
   setEntry,
+  setListOrder,
+  sortEntries,
   startFromTemplate,
 } from '../api';
 import { supabase } from '../supabase';
-import { errorMessage, useBump, useQuery } from '../lib/useQuery';
+import { errorMessage, useBump, useQuery, writeCache } from '../lib/useQuery';
 import { daysBetween, relativeDay, shortDate, todayKL } from '../lib/dates';
-import type { ListEntry, PlannerList } from '../types';
+import { LIST_SORTS, arrange, moveTo } from '../lib/packing';
+import type { ListEntry, ListSort, PlannerList } from '../types';
 
 /** Trips and their packing lists, plus reusable templates. */
 export function PackingLists() {
@@ -163,10 +168,19 @@ export function PackingList() {
   const [rows, setRows] = useState<ListEntry[]>([]);
   const [text, setText] = useState('');
   const [confirm, setConfirm] = useState(false);
+  const [sortBy, setSortBy] = useState<ListSort>('custom');
+  const [sectionOrder, setSectionOrder] = useState<string[]>([]);
 
   useEffect(() => {
     if (entries.data) setRows(entries.data);
   }, [entries.data]);
+
+  useEffect(() => {
+    if (!list.data) return;
+    // A copy cached before sorting existed has neither field.
+    setSortBy(list.data.sort_by ?? 'custom');
+    setSectionOrder(list.data.section_order ?? []);
+  }, [list.data]);
 
   if (!list.data) {
     return (
@@ -187,11 +201,11 @@ export function PackingList() {
     const parts = (m ? m[2] : raw).split(/\s*,\s*/).filter(Boolean);
     setText('');
     try {
-      let sort = rows.length;
+      let sort = Math.max(-1, ...rows.map((r) => r.sort)) + 1;
       for (const p of parts) {
-        const entry: ListEntry = { id: newId(), list_id: id, text: p, section, done: false, sort: sort++ };
+        const entry: ListEntry = { id: newId(), list_id: id, text: p, section, done: false, sort: sort++, created_at: new Date().toISOString() };
         setRows((r) => [...r, entry]);
-        await addEntry(id, p, section, entry.sort);
+        await addEntry(entry);
       }
       bump();
     } catch (e) {
@@ -226,7 +240,7 @@ export function PackingList() {
 
   async function saveAsTemplate() {
     try {
-      const tid = await saveList({ name: `${l.name} (template)`, kind: l.kind, is_template: true, starts_on: null });
+      const tid = await saveList({ name: `${l.name} (template)`, kind: l.kind, is_template: true, starts_on: null, sort_by: sortBy, section_order: sectionOrder });
       if (rows.length) {
         const { error } = await supabase
           .from('planner_list_entries')
@@ -260,11 +274,57 @@ export function PackingList() {
     }
   }
 
-  const sections = new Map<string, ListEntry[]>();
-  for (const r of rows) {
-    const key = r.section ?? '';
-    sections.set(key, [...(sections.get(key) ?? []), r]);
+  const sections = arrange(rows, sortBy, sectionOrder);
+  const custom = sortBy === 'custom';
+
+  async function saveOrder(patch: Partial<Pick<PlannerList, 'sort_by' | 'section_order'>>) {
+    writeCache(`list-${id}`, { ...l, sort_by: sortBy, section_order: sectionOrder, ...patch });
+    try {
+      await setListOrder(id, patch);
+    } catch (e) {
+      toast(errorMessage(e));
+      list.reload();
+    }
   }
+
+  function changeSort(next: ListSort) {
+    setSortBy(next);
+    void saveOrder({ sort_by: next });
+  }
+
+  function moveSection(from: number, to: number) {
+    const next = moveTo(sections.map(([s]) => s), from, to);
+    setSectionOrder(next);
+    void saveOrder({ section_order: next });
+  }
+
+  async function reorder(ordered: ListEntry[]) {
+    const place = new Map(ordered.map((e, i) => [e.id, i]));
+    const next = rows.map((r) => ({ ...r, sort: place.get(r.id) ?? r.sort }));
+    setRows(next);
+    writeCache(`entries-${id}`, next);
+    try {
+      await sortEntries(ordered.map((e) => e.id));
+    } catch (e) {
+      toast(errorMessage(e));
+      entries.reload();
+    }
+  }
+
+  const entryRow = (e: ListEntry, handle?: ReactNode) => (
+    <div key={e.id} className={`item-row ${e.done ? 'is-done' : ''}`}>
+      <button className="check" onClick={() => void toggle(e)} aria-pressed={e.done} aria-label={e.done ? `Unpack ${e.text}` : `Pack ${e.text}`}>
+        <span className="check-ring">{e.done ? <Icon name="check" size={14} strokeWidth={3} /> : null}</span>
+      </button>
+      <span className="item-main">
+        <span className="item-title">{e.text}</span>
+      </span>
+      <button className="icon-clear" onClick={() => void remove(e)} aria-label={`Remove ${e.text}`}>
+        <Icon name="x" size={14} />
+      </button>
+      {handle}
+    </div>
+  );
 
   return (
     <Screen title={l.name} sub={l.is_template ? 'Template' : l.starts_on ? `Leaving ${relativeDay(l.starts_on)}` : 'Packing list'} left={<BackLink to="/packing" label="Lists" />}>
@@ -293,6 +353,22 @@ export function PackingList() {
             </button>
           </div>
 
+          {rows.length > 1 ? (
+            <div className="sort-bar">
+              <span className="muted">{custom ? 'Drag to reorder' : ''}</span>
+              <label className="sort-pick">
+                <span>Sort</span>
+                <select value={sortBy} onChange={(e) => changeSort(e.target.value as ListSort)}>
+                  {LIST_SORTS.map((s) => (
+                    <option key={s.value} value={s.value}>
+                      {s.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          ) : null}
+
           {entries.loading && !entries.data ? <Loading /> : null}
           {entries.data && !rows.length ? (
             <Section title="Items">
@@ -300,21 +376,31 @@ export function PackingList() {
             </Section>
           ) : null}
 
-          {[...sections.entries()].map(([section, list]) => (
-            <Section key={section || 'none'} title={section || 'Items'} count={list.length}>
-              {list.map((e) => (
-                <div key={e.id} className={`item-row ${e.done ? 'is-done' : ''}`}>
-                  <button className="check" onClick={() => void toggle(e)} aria-pressed={e.done} aria-label={e.done ? `Unpack ${e.text}` : `Pack ${e.text}`}>
-                    <span className="check-ring">{e.done ? <Icon name="check" size={14} strokeWidth={3} /> : null}</span>
-                  </button>
-                  <span className="item-main">
-                    <span className="item-title">{e.text}</span>
+          {sections.map(([section, items], i) => (
+            <Section
+              key={section || 'none'}
+              title={section || 'Items'}
+              count={items.length}
+              action={
+                custom && sections.length > 1 ? (
+                  <span className="section-move">
+                    <button className="icon-button" onClick={() => moveSection(i, i - 1)} disabled={i === 0} aria-label={`Move ${section || 'Items'} section up`}>
+                      <Icon name="chevron-down" size={18} />
+                    </button>
+                    <button className="icon-button" onClick={() => moveSection(i, i + 1)} disabled={i === sections.length - 1} aria-label={`Move ${section || 'Items'} section down`}>
+                      <Icon name="chevron-down" size={18} />
+                    </button>
                   </span>
-                  <button className="icon-clear" onClick={() => void remove(e)} aria-label={`Remove ${e.text}`}>
-                    <Icon name="x" size={14} />
-                  </button>
-                </div>
-              ))}
+                ) : null
+              }
+            >
+              {custom && items.length > 1 ? (
+                <SortableRows items={items} label={(e) => e.text} onReorder={(next) => void reorder(next)}>
+                  {(e, handle) => entryRow(e, handle)}
+                </SortableRows>
+              ) : (
+                items.map((e) => entryRow(e))
+              )}
             </Section>
           ))}
 

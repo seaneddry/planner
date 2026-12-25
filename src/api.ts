@@ -328,12 +328,21 @@ export async function listEntries(listId: string): Promise<ListEntry[]> {
   return check(await supabase.from('planner_list_entries').select('*').eq('list_id', listId).order('section', { nullsFirst: true }).order('sort').order('created_at')) as ListEntry[];
 }
 
-export async function addEntry(listId: string, text: string, section: string | null, sort: number): Promise<void> {
-  await write({ type: 'insert', table: 'planner_list_entries', row: { id: newId(), list_id: listId, text, section, sort } });
+export async function addEntry(entry: ListEntry): Promise<void> {
+  await write({ type: 'insert', table: 'planner_list_entries', row: { ...entry } });
 }
 
 export async function setEntry(id: string, patch: Partial<ListEntry>): Promise<void> {
   await write({ type: 'update', table: 'planner_list_entries', id, patch });
+}
+
+/** Saves a hand-made order: the entries of one section, first to last. */
+export async function sortEntries(ids: string[]): Promise<void> {
+  await write({ type: 'rpc', fn: 'planner_sort_entries', args: { p_ids: ids } });
+}
+
+export async function setListOrder(id: string, patch: Partial<Pick<PlannerList, 'sort_by' | 'section_order'>>): Promise<void> {
+  await write({ type: 'update', table: 'planner_lists', id, patch });
 }
 
 export async function deleteEntry(id: string): Promise<void> {
@@ -343,7 +352,13 @@ export async function deleteEntry(id: string): Promise<void> {
 /** Starts a new list (a trip) from a template, copying its entries unticked. */
 export async function startFromTemplate(templateId: string, name: string, startsOn: string | null): Promise<string> {
   const template = await getList(templateId);
-  const id = await saveList({ name, kind: template?.kind ?? 'packing', is_template: false, starts_on: startsOn });
+  const id = await saveList({
+    name,
+    kind: template?.kind ?? 'packing',
+    is_template: false,
+    starts_on: startsOn,
+    ...(template ? { sort_by: template.sort_by, section_order: template.section_order } : {}),
+  });
   const entries = await listEntries(templateId);
   if (entries.length) {
     check(
